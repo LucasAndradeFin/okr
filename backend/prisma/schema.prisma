@@ -1,0 +1,210 @@
+// schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== HIERARQUIA ESTRATÉGICA ====================
+
+model Vision {
+  id          String   @id @default(uuid())
+  nome        String
+  descricao   String   @db.Text
+  dataInicio  DateTime
+  dataFim     DateTime
+  progresso   Float    @default(0) // 0-100, calculado
+
+  missions    Mission[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  @@map("visions")
+}
+
+model Mission {
+  id          String   @id @default(uuid())
+  nome        String
+  descricao   String   @db.Text
+  visionId    String
+  dataInicio  DateTime
+  dataFim     DateTime
+  progresso   Float    @default(0)
+
+  vision      Vision      @relation(fields: [visionId], references: [id])
+  objectives  Objective[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  @@map("missions")
+}
+
+model Objective {
+  id             String   @id @default(uuid())
+  nome           String
+  descricao      String   @db.Text
+  missionId      String
+  departamentoId String
+  responsavel    String
+  dataInicio     DateTime
+  dataFim        DateTime
+  status         StatusEnum @default(NAO_INICIADO)
+  progresso      Float    @default(0)
+  prioridade     PrioridadeEnum @default(MEDIA)
+  tags           String[]
+
+  mission        Mission       @relation(fields: [missionId], references: [id])
+  departamento   Departamento  @relation(fields: [departamentoId], references: [id])
+  keyResults     KeyResult[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+
+  @@map("objectives")
+  @@index([departamentoId])
+  @@index([status])
+}
+
+// ==================== KEY RESULTS ====================
+
+model KeyResult {
+  id           String   @id @default(uuid())
+  nome         String
+  descricao    String   @db.Text
+  objectiveId  String
+  tipo         TipoKREnum
+  responsavel  String
+  dataInicio   DateTime
+  dataFim      DateTime
+  status       StatusEnum @default(NAO_INICIADO)
+  progresso    Float    @default(0)
+
+  // Campos para KR tipo MÉTRICA
+  unidadeMedida   String?
+  simboloMedida   String?
+  valorInicial    Float?
+  valorAlvo       Float?
+  valorAtual      Float?
+
+  // Relações
+  objective       Objective      @relation(fields: [objectiveId], references: [id])
+  milestones      Milestone[]    // Para tipo PROJETO
+  registros       RegistroMetrica[] // Para tipo MÉTRICA
+  actionPlans     ActionPlan[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  @@map("key_results")
+  @@index([objectiveId])
+  @@index([tipo])
+}
+
+model Milestone {
+  id            String   @id @default(uuid())
+  nome          String
+  keyResultId   String
+  concluido     Boolean  @default(false)
+  dataConclusao DateTime?
+  ordem         Int
+
+  keyResult     KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("milestones")
+  @@index([keyResultId])
+}
+
+model RegistroMetrica {
+  id          String   @id @default(uuid())
+  keyResultId String
+  valor       Float
+  data        DateTime @default(now())
+  observacao  String?  @db.Text
+
+  keyResult   KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@map("registros_metricas")
+  @@index([keyResultId, data])
+}
+
+// ==================== ACTION PLANS ====================
+
+model ActionPlan {
+  id          String   @id @default(uuid())
+  nome        String
+  descricao   String?  @db.Text
+  keyResultId String
+  responsavel String
+  dataInicio  DateTime
+  dataFim     DateTime
+  concluido   Boolean  @default(false)
+  prioridade  PrioridadeEnum @default(MEDIA)
+
+  keyResult   KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  @@map("action_plans")
+  @@index([keyResultId])
+}
+
+// ==================== ORGANIZAÇÃO ====================
+
+model Departamento {
+  id         String @id @default(uuid())
+  nome       String @unique
+  cor        String // Hex color
+  icone      String
+  diretorId  String?
+
+  objectives Objective[]
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("departamentos")
+}
+
+// ==================== ENUMS ====================
+
+enum StatusEnum {
+  NAO_INICIADO
+  EM_PROGRESSO
+  CONCLUIDO
+  ATRASADO
+  BLOQUEADO
+
+  @@map("status_enum")
+}
+
+enum TipoKREnum {
+  PROJETO
+  METRICA
+
+  @@map("tipo_kr_enum")
+}
+
+enum PrioridadeEnum {
+  BAIXA
+  MEDIA
+  ALTA
+  CRITICA
+
+  @@map("prioridade_enum")
+}
